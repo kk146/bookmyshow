@@ -1,6 +1,6 @@
 const mongodb = require('mongodb');
 
-const mongoURI = "mongodb://localhost:27017/" + "bookMovie"
+const mongoURI = process.env.MONGO_URI || "mongodb://localhost:27017/bookMovie";
 
 let mongoose = require('mongoose');
 const { bookMovieSchema } = require('./schema')

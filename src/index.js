@@ -1,7 +1,9 @@
 const express = require("express");
+const path = require("path");
+const fs = require("fs");
 const app = express();
 const bodyParser = require("body-parser");
-const port = 8080;
+const port = process.env.PORT || 8080;
 const { connection } = require("./connector");
 const cors = require("cors");
 
@@ -79,6 +81,15 @@ app.get("/api/booking", async (req, res) => {
     });
   }
 });
+
+// Serve built React frontend when available (for production deployment)
+const clientDistPath = path.join(__dirname, "client", "dist");
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.get("/", (req, res) => {
+    res.sendFile(path.join(clientDistPath, "index.html"));
+  });
+}
 
 app.listen(port, () => console.log(`App listening on port ${port}!`));
 
