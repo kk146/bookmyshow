@@ -11,6 +11,10 @@ app.use(cors());
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(bodyParser.json());
 
+// In-memory fallback only when deployed on Vercel without MONGO_URI configured yet
+const useMemoryFallback = Boolean(process.env.VERCEL && !process.env.MONGO_URI);
+let memoryLastBooking = null;
+
 // POST /api/booking - Create a new movie booking
 app.post("/api/booking", async (req, res) => {
   try {
@@ -44,6 +48,15 @@ app.post("/api/booking", async (req, res) => {
       },
     };
 
+    if (useMemoryFallback) {
+      memoryLastBooking = bookingData;
+      return res.status(200).json({
+        movie: bookingData.movie,
+        seats: bookingData.seats,
+        slot: bookingData.slot,
+      });
+    }
+
     const newBooking = new connection(bookingData);
     const savedBooking = await newBooking.save();
 
@@ -63,6 +76,17 @@ app.post("/api/booking", async (req, res) => {
 // GET /api/booking - Retrieve the most recent booking
 app.get("/api/booking", async (req, res) => {
   try {
+    if (useMemoryFallback) {
+      if (!memoryLastBooking) {
+        return res.status(200).json({ message: "no previous booking found" });
+      }
+      return res.status(200).json({
+        movie: memoryLastBooking.movie,
+        seats: memoryLastBooking.seats,
+        slot: memoryLastBooking.slot,
+      });
+    }
+
     const lastBooking = await connection.findOne().sort({ _id: -1 }).lean();
 
     if (!lastBooking) {
@@ -82,15 +106,17 @@ app.get("/api/booking", async (req, res) => {
   }
 });
 
-// Serve built React frontend when available (for production deployment)
+// Serve built React frontend when running standalone Node server (e.g. Render)
 const clientDistPath = path.join(__dirname, "client", "dist");
-if (fs.existsSync(clientDistPath)) {
+if (!process.env.VERCEL && fs.existsSync(clientDistPath)) {
   app.use(express.static(clientDistPath));
   app.get("/", (req, res) => {
     res.sendFile(path.join(clientDistPath, "index.html"));
   });
 }
 
-app.listen(port, () => console.log(`App listening on port ${port}!`));
+if (!process.env.VERCEL && require.main === module) {
+  app.listen(port, () => console.log(`App listening on port ${port}!`));
+}
 
 module.exports = app;
